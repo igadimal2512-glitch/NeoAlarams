@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>NeoAlarams OMEGA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{margin:0;font-family:Segoe UI;background:#000;color:#0ff;text-align:center}
+.theme1{background:radial-gradient(circle,#001,#000)}
+.theme2{background:linear-gradient(135deg,#020024,#090979,#00d4ff)}
+.theme3{background:radial-gradient(circle,#200020,#000)}
+.panel{background:rgba(0,0,0,.7);margin:10px;padding:15px;border-radius:18px;box-shadow:0 0 20px #0ff}
+button,input,select{width:90%;padding:10px;margin:6px;border-radius:10px;border:none}
+button{background:#0ff;color:#000;font-weight:bold}
+.alarmItem{border:1px solid #0ff;border-radius:12px;margin:8px;padding:10px}
+#ring{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:9999}
+.neon{text-shadow:0 0 20px #0ff}
+</style>
+</head>
+
+<body class="theme1">
+
+<h1 class="neon">⏰ NeoAlarams OMEGA</h1>
+
+<div class="panel" id="loginPanel">
+<h2>🔐 Neo Login</h2>
+<input id="username" placeholder="Enter Neo Name">
+<button onclick="login()">Login</button>
+</div>
+
+<div id="app" style="display:none">
+
+<div class="panel">
+<h3>🎨 Theme</h3>
+<button onclick="setTheme('theme1')">Neon Blue</button>
+<button onclick="setTheme('theme2')">Cyber Sky</button>
+<button onclick="setTheme('theme3')">Purple Void</button>
+</div>
+
+<div class="panel">
+<input id="alarmName" placeholder="Alarm Name">
+<input type="time" id="alarmTime">
+<select id="soundSelect">
+<option value="beep">Offline Beep</option>
+<option value="https://www.soundjay.com/clock/sounds/alarm-clock-01.mp3">Neo Alarm</option>
+<option value="https://www.soundjay.com/misc/sounds/air-horn-01.mp3">Air Horn</option>
+<option value="https://www.soundjay.com/button/sounds/beep-01a.mp3">Cyber Beep</option>
+</select>
+<label>Volume</label>
+<input type="range" id="volume" min="0" max="1" step="0.1" value="0.3">
+<button onclick="addAlarm()">➕ Add Alarm</button>
+</div>
+
+<div class="panel">
+<h2>Your Alarms</h2>
+<div id="alarmList"></div>
+</div>
+
+<div class="panel">
+<h2>📜 Alarm History</h2>
+<div id="history"></div>
+</div>
+
+</div>
+
+<div id="ring">
+<h2 class="neon">🚨 WAKE UP 🚨</h2>
+<h3 id="ringLabel"></h3>
+
+<div id="missionBox">
+<h3>🧠 Wake-Up Mission</h3>
+<p id="mathQ"></p>
+<input id="mathA" placeholder="Answer">
+<button onclick="checkMath()">Unlock Alarm</button>
+</div>
+
+<p>📳 Shake phone HARD to help stop</p>
+<button onclick="stopAlarm()">Force Stop (Easy)</button>
+</div>
+
+<audio id="audio" loop></audio>
+
+<script>
+let user=localStorage.getItem("neoUser");
+let alarms=JSON.parse(localStorage.getItem("neoAlarms")||"[]");
+let historyLog=JSON.parse(localStorage.getItem("neoHistory")||"[]");
+let audio=document.getElementById("audio");
+let currentAlarm=null;
+let shakePower=0;
+let aNum1=0,aNum2=0;
+
+if(user){startApp();}
+
+function login(){
+ user=username.value||"NeoUser";
+ localStorage.setItem("neoUser",user);
+ startApp();
+}
+
+function startApp(){
+ loginPanel.style.display="none";
+ app.style.display="block";
+ render();
+ renderHistory();
+}
+
+function setTheme(t){
+ document.body.className=t;
+}
+
+function save(){
+ localStorage.setItem("neoAlarms",JSON.stringify(alarms));
+ render();
+}
+
+function addAlarm(){
+ let name=alarmName.value||"Neo Alarm";
+ let time=alarmTime.value;
+ let sound=soundSelect.value;
+ if(!time){alert("Set time");return;}
+ alarms.push({name,time,sound,active:true});
+ save();
+}
+
+function render(){
+ alarmList.innerHTML="";
+ alarms.forEach((a,i)=>{
+  let d=document.createElement("div");
+  d.className="alarmItem";
+  d.innerHTML=`<b>${a.name}</b> - ${a.time}<br>
+  <button onclick="toggle(${i})">${a.active?"On":"Off"}</button>
+  <button onclick="del(${i})">Delete</button>`;
+  alarmList.appendChild(d);
+ });
+}
+
+function toggle(i){alarms[i].active=!alarms[i].active;save();}
+function del(i){alarms.splice(i,1);save();}
+
+setInterval(()=>{
+ let now=new Date();
+ let t=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ alarms.forEach(a=>{
+  if(a.active && a.time===t){
+   ring(a);
+  }
+ });
+},1000);
+
+function ring(a){
+ currentAlarm=a;
+ ringLabel.innerText=a.name+" - "+a.time;
+ ring.style.display="flex";
+
+ // AI Voice
+ if('speechSynthesis' in window){
+   let msg=new SpeechSynthesisUtterance("Wake up. "+a.name);
+   speechSynthesis.speak(msg);
+ }
+
+ // Sound
+ if(a.sound==="beep"){
+   playBeep();
+ } else {
+   audio.src=a.sound;
+   audio.volume=0.1;
+   audio.play();
+   hardModeVolume();
+ }
+
+ newMath();
+ if(navigator.vibrate) navigator.vibrate([400,200,400,200,400]);
+ logHistory(a.name+" rang at "+a.time);
+}
+
+function hardModeVolume(){
+ let v=0.1;
+ let grow=setInterval(()=>{
+   if(ring.style.display==="none"){clearInterval(grow);return;}
+   v=Math.min(1,v+0.05);
+   audio.volume=v;
+ },2000);
+}
+
+function playBeep(){
+ let ctx=new (window.AudioContext||window.webkitAudioContext)();
+ let o=ctx.createOscillator();
+ o.type="sawtooth";
+ o.frequency.value=800;
+ o.connect(ctx.destination);
+ o.start();
+ setTimeout(()=>o.stop(),1000);
+}
+
+function newMath(){
+ aNum1=Math.floor(Math.random()*10)+1;
+ aNum2=Math.floor(Math.random()*10)+1;
+ mathQ.innerText=aNum1+" + "+aNum2+" = ?";
+ mathA.value="";
+}
+
+function checkMath(){
+ if(Number(mathA.value)===(aNum1+aNum2)){
+   stopAlarm();
+ } else {
+   alert("Wrong! Try again 😈");
+   newMath();
+ }
+}
+
+function stopAlarm(){
+ audio.pause();
+ ring.style.display="none";
+ currentAlarm=null;
+}
+
+function logHistory(t){
+ historyLog.unshift(t);
+ historyLog=historyLog.slice(0,10);
+ localStorage.setItem("neoHistory",JSON.stringify(historyLog));
+ renderHistory();
+}
+
+function renderHistory(){
+ history.innerHTML=historyLog.join("<br>");
+}
+
+// Shake to help stop
+window.addEventListener("devicemotion",e=>{
+ let a=e.accelerationIncludingGravity;
+ if(!a) return;
+ let power=Math.abs(a.x)+Math.abs(a.y)+Math.abs(a.z);
+ if(ring.style.display==="flex"){
+   shakePower+=power;
+   if(shakePower>150){
+     stopAlarm();
+     shakePower=0;
+   }
+ }
+});
+</script>
+</body>
+</html>
